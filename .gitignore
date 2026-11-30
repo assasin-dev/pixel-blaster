@@ -1,0 +1,6 @@
+node_modules/
+*.png.tmp
+shot.png
+.claude/
+Thumbs.db
+.DS_Store
