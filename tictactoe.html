@@ -1,0 +1,341 @@
+<title>Tic Tac Toe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Layout: a centered play card. Header with scores, board in the middle, segmented settings below. */
+  :root {
+    --bg: #eceff2;
+    --panel: #ffffff;
+    --fg: #14202b;
+    --muted: #64717d;
+    --line: #d3dae1;
+    --soft: #f1f4f7;
+    --x: #e5532f;
+    --o: #11829b;
+    --win: rgba(240, 180, 40, .22);
+    --shadow: 0 1px 2px rgba(20,32,43,.06), 0 12px 32px rgba(20,32,43,.08);
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1318; --panel: #172028; --fg: #e9eef2; --muted: #8b9aa6; --line: #2a3640;
+      --soft: #1f2a33; --x: #ff7b58; --o: #46c3dc; --win: rgba(255, 205, 80, .16);
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1318; --panel: #172028; --fg: #e9eef2; --muted: #8b9aa6; --line: #2a3640;
+    --soft: #1f2a33; --x: #ff7b58; --o: #46c3dc; --win: rgba(255, 205, 80, .16);
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--font-body);
+    padding-block: 28px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .card {
+    max-width: 460px; margin: 0 auto; background: var(--panel); border-radius: 16px;
+    box-shadow: var(--shadow); padding: 22px; display: grid; gap: 20px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font: 700 1.35rem var(--font-display); margin: 0; letter-spacing: -.01em; }
+  .iconbtn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--fg); cursor: pointer; display: grid; place-items: center;
+  }
+  .iconbtn:hover { background: var(--soft); }
+
+  .scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .score {
+    background: var(--soft); border-radius: 10px; padding: 10px 12px; border: 2px solid transparent;
+    transition: border-color .2s, background .2s;
+  }
+  .score small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .score b { font: 700 1.5rem var(--font-display); font-variant-numeric: tabular-nums; }
+  .score.x b { color: var(--x); } .score.o b { color: var(--o); }
+  .score.active.x { border-color: var(--x); } .score.active.o { border-color: var(--o); }
+
+  #status { font: 500 1.05rem var(--font-display); text-align: center; height: 2.9em; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .setting.off { opacity: .45; }
+  #status b { font-weight: 700; } #status .x { color: var(--x); } #status .o { color: var(--o); }
+
+  #board {
+    --n: 3; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+    width: 100%; aspect-ratio: 1; margin: 0 auto;
+  }
+  .cell {
+    position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 0; background: transparent; padding: 0; cursor: pointer;
+    border-right: 2px solid var(--line); border-bottom: 2px solid var(--line);
+    display: grid; place-items: center; transition: background .15s; color: var(--fg);
+  }
+  .cell:nth-child(var(--n)n) { border-right: 0; }
+  .cell.last-col { border-right: 0; } .cell.last-row { border-bottom: 0; }
+  .cell:hover:not(:disabled):not(.filled) { background: var(--soft); }
+  .cell:hover:not(:disabled):not(.filled)::after {
+    content: attr(data-hint); position: absolute; font: 700 clamp(1.4rem, 8vw, 2.4rem) var(--font-display);
+    color: var(--line); opacity: .9;
+  }
+  .cell:disabled { cursor: default; }
+  .cell.win { background: var(--win); }
+  .cell svg { position: absolute; inset: 19%; width: 62%; height: 62%; overflow: visible; fill: none; stroke-width: 9; stroke-linecap: round; }
+  .cell.x svg { stroke: var(--x); } .cell.o svg { stroke: var(--o); }
+  .cell.new .stroke { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .32s ease-out forwards; }
+  .cell.new .stroke.b { animation-delay: .14s; }
+  .cell:not(.new) .stroke { stroke-dasharray: none; }
+  .cell.win svg { animation: pulse .7s ease-in-out 2; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  .cell:focus-visible, button:focus-visible { outline: 3px solid var(--o); outline-offset: 2px; z-index: 1; }
+
+  .settings { display: grid; gap: 12px; }
+  .setting { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .setting > span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+  .seg { display: flex; background: var(--soft); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button {
+    flex: 1 1 0; min-width: 0; white-space: nowrap; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    font: 500 .85rem var(--font-body); padding: 7px 6px; border-radius: 8px; transition: background .15s, color .15s;
+  }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .seg button:disabled { opacity: .4; cursor: default; }
+
+  .actions { display: flex; gap: 10px; }
+  .actions button {
+    flex: 1; font: 600 .95rem var(--font-body); padding: 12px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  }
+  .actions button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  @media (max-width: 420px) { .setting { grid-template-columns: 1fr; gap: 6px; } .card { padding: 16px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .cell.new .stroke { stroke-dashoffset: 0 !important; } }
+</style>
+
+<div class="card">
+  <header>
+    <h1>Tic Tac Toe</h1>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch light or dark theme">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </header>
+
+  <div class="scores">
+    <div class="score x" id="scx"><small id="lx">X</small><b id="sx">0</b></div>
+    <div class="score" id="scd"><small>Draws</small><b id="sd">0</b></div>
+    <div class="score o" id="sco"><small id="lo">O</small><b id="so">0</b></div>
+  </div>
+
+  <div id="status" aria-live="polite"></div>
+  <div id="board" role="grid" aria-label="Game board"></div>
+
+  <div class="settings" id="settings"></div>
+
+  <div class="actions">
+    <button type="button" id="resetScores">Reset scores</button>
+    <button type="button" id="restart" class="primary">Restart game</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cfg = { size: 3, mode: 'cpu', level: 'hard', side: 'X' };
+  const WIN_LEN = { 3: 3, 4: 4, 5: 4 };
+  const score = { X: 0, O: 0, D: 0 };
+  let lines, board, turn, over, cells = [], timer = null, lastMove = -1;
+
+  const SETTINGS = [
+    { key: 'mode', label: 'Opponent', opts: [['cpu', 'Computer'], ['2p', 'Two players']] },
+    { key: 'level', label: 'Difficulty', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], only: 'cpu' },
+    { key: 'side', label: 'You play', opts: [['X', 'X (first)'], ['O', 'O (second)']], only: 'cpu' },
+    { key: 'size', label: 'Board', opts: [[3, '3 × 3'], [4, '4 × 4'], [5, '5 × 5']] },
+  ];
+  const segs = {};
+  SETTINGS.forEach(s => {
+    const row = document.createElement('div'); row.className = 'setting'; row.dataset.only = s.only || '';
+    const lab = document.createElement('span'); lab.textContent = s.label;
+    const seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', s.label);
+    s.opts.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.v = v;
+      b.addEventListener('click', () => { cfg[s.key] = typeof v === 'number' ? v : v; start(true); });
+      seg.appendChild(b);
+    });
+    row.append(lab, seg); $('settings').appendChild(row); segs[s.key] = { row, seg };
+  });
+
+  function syncSettings() {
+    SETTINGS.forEach(s => {
+      const { row, seg } = segs[s.key];
+      const off = !!s.only && cfg.mode !== s.only;
+      row.classList.toggle('off', off);
+      seg.querySelectorAll('button').forEach(b => { b.disabled = off; b.setAttribute('aria-pressed', String(String(cfg[s.key]) === b.dataset.v)); });
+    });
+    $('board').style.setProperty('--n', cfg.size);
+    const cpu = cfg.mode === 'cpu';
+    $('lx').textContent = cpu ? (cfg.side === 'X' ? 'You (X)' : 'CPU (X)') : 'Player X';
+    $('lo').textContent = cpu ? (cfg.side === 'O' ? 'You (O)' : 'CPU (O)') : 'Player O';
+  }
+
+  function buildLines(n, k) {
+    const out = [];
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+      for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+        const er = r + dr * (k - 1), ec = c + dc * (k - 1);
+        if (er < 0 || er >= n || ec < 0 || ec >= n) continue;
+        out.push(Array.from({ length: k }, (_, i) => (r + dr * i) * n + c + dc * i));
+      }
+    return out;
+  }
+
+  const X_SVG = '<svg viewBox="0 0 100 100"><path class="stroke a" pathLength="100" d="M18 18L82 82"/><path class="stroke b" pathLength="100" d="M82 18L18 82"/></svg>';
+  const O_SVG = '<svg viewBox="0 0 100 100"><circle class="stroke a" pathLength="100" cx="50" cy="50" r="33"/></svg>';
+
+  function buildBoard() {
+    const el = $('board'); el.innerHTML = ''; cells = [];
+    const n = cfg.size;
+    for (let i = 0; i < n * n; i++) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cell';
+      if (i % n === n - 1) b.classList.add('last-col');
+      if (Math.floor(i / n) === n - 1) b.classList.add('last-row');
+      b.setAttribute('aria-label', `Row ${Math.floor(i / n) + 1}, column ${i % n + 1}`);
+      b.addEventListener('click', () => humanMove(i));
+      el.appendChild(b); cells.push(b);
+    }
+  }
+
+  function winnerOf(b) {
+    for (const l of lines) { const p = b[l[0]]; if (p && l.every(i => b[i] === p)) return { p, line: l }; }
+    return null;
+  }
+
+  const isCpuTurn = () => cfg.mode === 'cpu' && turn !== cfg.side;
+
+  function render(win) {
+    cells.forEach((c, i) => {
+      const v = board[i];
+      if (c.dataset.mark !== (v || '')) {
+        c.dataset.mark = v || '';
+        c.innerHTML = v === 'X' ? X_SVG : v === 'O' ? O_SVG : '';
+      }
+      c.classList.toggle('filled', !!v);
+      c.classList.toggle('x', v === 'X'); c.classList.toggle('o', v === 'O');
+      c.classList.toggle('new', i === lastMove);
+      c.classList.toggle('win', !!win && win.line.includes(i));
+      c.dataset.hint = turn;
+      c.disabled = over || !!v || isCpuTurn();
+    });
+    $('sx').textContent = score.X; $('so').textContent = score.O; $('sd').textContent = score.D;
+    $('scx').classList.toggle('active', !over && turn === 'X');
+    $('sco').classList.toggle('active', !over && turn === 'O');
+  }
+
+  const tag = p => `<b class="${p.toLowerCase()}">${p}</b>`;
+
+  function who(p) { return cfg.mode === 'cpu' ? (p === cfg.side ? 'You' : 'Computer') : 'Player ' + p; }
+
+  function place(i) {
+    board[i] = turn; lastMove = i;
+    const w = winnerOf(board);
+    if (w) {
+      over = true; score[w.p]++; render(w);
+      $('status').innerHTML = cfg.mode === 'cpu' ? (w.p === cfg.side ? `${tag(w.p)} You win!` : `${tag(w.p)} Computer wins`) : `${tag(w.p)} Player ${w.p} wins`;
+      return;
+    }
+    if (board.every(Boolean)) { over = true; score.D++; render(); $('status').textContent = "It's a draw"; return; }
+    turn = turn === 'X' ? 'O' : 'X';
+    render();
+    if (isCpuTurn()) { $('status').textContent = 'Computer is thinking…'; timer = setTimeout(() => place(cpuPick()), 380); }
+    else $('status').innerHTML = cfg.mode === 'cpu' ? 'Your move' : `${tag(turn)} to move`;
+  }
+
+  function humanMove(i) { if (!over && !board[i] && !isCpuTurn()) place(i); }
+
+  /* ---------- computer ---------- */
+  const empties = () => board.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+
+  function findWinning(p) {
+    for (const i of empties()) { board[i] = p; const w = winnerOf(board); board[i] = null; if (w) return i; }
+    return -1;
+  }
+
+  function minimax(p, me) {
+    const w = winnerOf(board);
+    if (w) return w.p === me ? 1 : -1;
+    const e = empties(); if (!e.length) return 0;
+    const opp = me === 'X' ? 'O' : 'X';
+    let best = p === me ? -2 : 2;
+    for (const i of e) {
+      board[i] = p; const s = minimax(p === 'X' ? 'O' : 'X', me); board[i] = null;
+      best = p === me ? Math.max(best, s) : Math.min(best, s);
+    }
+    return best;
+  }
+
+  function heuristic(me) {
+    const opp = me === 'X' ? 'O' : 'X', k = lines[0].length, sc = {};
+    for (const i of empties()) {
+      let s = 0;
+      for (const l of lines) {
+        if (!l.includes(i)) continue;
+        let mine = 0, theirs = 0;
+        for (const j of l) { if (board[j] === me) mine++; else if (board[j] === opp) theirs++; }
+        if (mine && theirs) continue;
+        if (!theirs) s += mine === k - 1 ? 10000 : 10 ** mine;
+        else s += theirs === k - 1 ? 5000 : 0.9 * 10 ** theirs;
+      }
+      const n = cfg.size, r = Math.floor(i / n), c = i % n, mid = (n - 1) / 2;
+      s += 3 - (Math.abs(r - mid) + Math.abs(c - mid));
+      sc[i] = s;
+    }
+    return sc;
+  }
+
+  function cpuPick() {
+    const me = turn, opp = me === 'X' ? 'O' : 'X', e = empties();
+    const rand = () => e[Math.floor(Math.random() * e.length)];
+    if (cfg.level === 'easy') return Math.random() < .8 ? rand() : bestHeuristic(me);
+    const win = findWinning(me); if (win >= 0) return win;
+    const block = findWinning(opp);
+    if (cfg.level === 'normal') return block >= 0 ? block : (Math.random() < .5 ? bestHeuristic(me) : rand());
+    if (block >= 0) return block;
+    if (cfg.size === 3) {
+      let best = -2, moves = [];
+      for (const i of e) {
+        board[i] = me; const s = minimax(opp, me); board[i] = null;
+        if (s > best) { best = s; moves = [i]; } else if (s === best) moves.push(i);
+      }
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+    return bestHeuristic(me);
+  }
+
+  function bestHeuristic(me) {
+    const sc = heuristic(me); let best = -Infinity, moves = [];
+    for (const k in sc) { if (sc[k] > best) { best = sc[k]; moves = [+k]; } else if (sc[k] === best) moves.push(+k); }
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+
+  /* ---------- game flow ---------- */
+  function start(resetScores) {
+    clearTimeout(timer);
+    if (resetScores) { score.X = score.O = score.D = 0; }
+    lines = buildLines(cfg.size, WIN_LEN[cfg.size]);
+    board = Array(cfg.size * cfg.size).fill(null); turn = 'X'; over = false; lastMove = -1;
+    syncSettings(); buildBoard(); render();
+    const note = cfg.size > 3 ? ` · get ${WIN_LEN[cfg.size]} in a row` : '';
+    if (isCpuTurn()) { $('status').textContent = 'Computer is thinking…'; timer = setTimeout(() => place(cpuPick()), 450); }
+    else $('status').innerHTML = (cfg.mode === 'cpu' ? 'Your move' : `${tag('X')} to move`) + note;
+  }
+
+  $('restart').addEventListener('click', () => start(false));
+  $('resetScores').addEventListener('click', () => start(true));
+  $('theme').addEventListener('click', () => {
+    const dark = getComputedStyle(document.body).backgroundColor === 'rgb(13, 19, 24)';
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  start(true);
+})();
+</script>
